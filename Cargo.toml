@@ -1,0 +1,8 @@
+[package]
+name = "archive-download-smoke"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = ".github/smoke/lib.rs"
