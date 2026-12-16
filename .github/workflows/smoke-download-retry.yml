@@ -1,0 +1,34 @@
+name: Smoke - archive download retries after one timeout
+on:
+  push:
+    branches: [smoke/archive-download-retry]
+permissions:
+  contents: read
+jobs:
+  gate:
+    uses: dotCooCoo/craft-common-actions/.github/workflows/gate.yml@3780872800212fe3caafb6ce6936400e6e3d4ae4
+    with:
+      test-shards: 1
+      archive-command: printf 'benign smoke archive\n' > "$NEXTEST_ARCHIVE_FILE"
+      shard-command: |
+        echo "--- archive"
+        cat "$NEXTEST_ARCHIVE_FILE"
+        echo "--- proxy log"
+        cat "$RUNNER_TEMP/stall-proxy.log"
+        grep -q 'stall pid=' "$RUNNER_TEMP/stall-proxy.log"
+      setup-command: |
+        if [ "$GITHUB_JOB" = gate ]; then
+          setsid nohup python3 .github/smoke/stall_proxy.py 1 "$RUNNER_TEMP/stall-proxy.log" 18080 > /dev/null 2>&1 < /dev/null &
+          for i in $(seq 1 50); do (echo > /dev/tcp/127.0.0.1/18080) 2> /dev/null && break; sleep 0.2; done
+          echo "https_proxy=http://127.0.0.1:18080" >> "$GITHUB_ENV"
+          echo "HTTPS_PROXY=http://127.0.0.1:18080" >> "$GITHUB_ENV"
+        fi
+      archive-download-timeout-minutes: 1
+      timeout-minutes: 15
+      craft-fonts-ref: ""
+      require-craft-fonts: false
+      targets: ""
+      tools: ""
+      free-disk-space: false
+      unreached-rs-mode: "off"
+      cache-name: smoke-retry
