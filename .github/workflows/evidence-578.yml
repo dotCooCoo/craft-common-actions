@@ -1,0 +1,104 @@
+name: wasm-bindgen memory measurement
+
+on:
+  push:
+    branches: [evidence/578]
+
+permissions:
+  contents: read
+
+jobs:
+  # Builds the web wasm of VectorCraft 0.27.0-rc.13 with the steps of release.yml's web job.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: storytold/vectorcraft
+          ref: 44e9c1b271514fff09b807ce7748b37889c0c045
+      - id: rust
+        uses: storytold/craft-common-actions/actions/rust-channel@main
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: step-security/dtolnay-rust-toolchain@8dd607977d06adf4ed49b190381e74c17a9dd25f # v1.0.0
+        with:
+          toolchain: ${{ steps.rust.outputs.toolchain }}
+          targets: ${{ steps.rust.outputs.targets }}
+          components: ${{ steps.rust.outputs.components }}
+      - uses: storytold/craft-common-actions/actions/checkout-craft-fonts@main
+        with:
+          ref: 16bbfc3d451fad51971ca3f2a28c1e69e279b67c
+      - uses: storytold/craft-common-actions/actions/checkout-craft-i18n@main
+      - uses: dotCooCoo/craft-common-actions/actions/add-swap@fix/web-release-wasm-bindgen
+      - name: Build the web app's wasm
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+          CRAFT_FONTS_REQUIRED: "1"
+        run: |
+          set -euo pipefail
+          cargo build --release --target wasm32-unknown-unknown -p vectorcraft-web
+          ls -l target/wasm32-unknown-unknown/release/vectorcraft-web.wasm
+          zstd -T0 -3 target/wasm32-unknown-unknown/release/vectorcraft-web.wasm -o in.wasm.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: in-wasm
+          path: in.wasm.zst
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  bindgen:
+    name: wasm-bindgen (${{ matrix.swap }}, ${{ matrix.run }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        swap: [add-swap, add-swap and sysctls]
+        run: [1, 2, 3, 4, 5, 6]
+        include:
+          - swap: swap file only
+            run: 1
+          - swap: swap file only
+            run: 2
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: in-wasm
+      - if: matrix.swap != 'swap file only'
+        uses: dotCooCoo/craft-common-actions/actions/add-swap@fix/web-release-wasm-bindgen
+      - if: matrix.swap == 'add-swap and sysctls'
+        run: sudo sysctl -w vm.swappiness=150 vm.watermark_scale_factor=125
+      # The step release.yml has without the change.
+      - if: matrix.swap == 'swap file only'
+        run: |
+          set -euo pipefail
+          sudo fallocate -l 16G /craft-web-swap
+          sudo chmod 600 /craft-web-swap
+          sudo mkswap /craft-web-swap >/dev/null
+          sudo swapon /craft-web-swap
+          swapon --show
+      - name: Run wasm-bindgen as Trunk does
+        run: |
+          set -euo pipefail
+          zstd -d --rm in.wasm.zst
+          ls -l in.wasm
+          v=0.2.129
+          n=wasm-bindgen-$v-x86_64-unknown-linux-musl
+          u=https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$v/$n.tar.gz
+          curl -fsSLO "$u"
+          curl -fsSL "$u.sha256sum" | sha256sum -c
+          tar xzf "$n.tar.gz"
+          time "$n/wasm-bindgen" --target=web --out-dir=out --out-name=vectorcraft-web in.wasm --weak-refs --no-typescript
+          sha256sum out/*.wasm
+      - name: Counters
+        if: always()
+        run: |
+          grep -E 'pswp|zswp|allocstall|pgmajfault' /proc/vmstat
+          grep -E '^cpu ' /proc/stat
+          lscpu | grep 'Model name'
