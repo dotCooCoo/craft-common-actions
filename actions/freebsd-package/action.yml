@@ -47,13 +47,13 @@ runs:
             ;;
         esac
         if [[ -n "$APP" ]]; then
-          [[ "$GITHUB_REPOSITORY" == "storytold/$APP" && "$APP" =~ ^[a-z0-9-]+$ ]]
+          [[ "$GITHUB_REPOSITORY" == "dotCooCoo/$APP" && "$APP" =~ ^[a-z0-9-]+$ ]]
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}\.[0-9]+\.[0-9]+\.g[0-9a-f]{12}$ ]]
           tools="$GITHUB_ACTION_PATH/../../scripts"
           mkdir .craft-nightly
           python3 -I -B "$tools/nightly_app.py" env --app-name "$APP" --version "$VERSION" \
             --sha "$GITHUB_SHA" --date "$BUILD_DATE" --with-override --export > .craft-nightly/env
-          python3 -I -B "$tools/nightly_app.py" admit --require --app-name "$APP" --repository "$GITHUB_REPOSITORY" --ref "$GITHUB_REF" > .craft-nightly/admission
+          python3 -I -B "$tools/nightly_app.py" admit --require --app-name "$APP" --repository "storytold/$APP" --ref refs/heads/main > .craft-nightly/admission
           display=$(sed -n 's/^display-name=//p' .craft-nightly/admission)
           identity=$(sed -n 's/^identity=//p' .craft-nightly/admission)
           [[ "$identity" =~ ^[a-zA-Z0-9.-]+\.nightly$ ]]
