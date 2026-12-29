@@ -1,0 +1,40 @@
+name: FreeBSD window check
+description: Install a pkg(8) package in the running FreeBSD guest and start its program on a virtual X server
+inputs:
+  packages:
+    description: Folder on the runner that holds exactly one .pkg file
+    required: true
+  command:
+    description: Command the package installs in /usr/local/bin
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        COMMAND: ${{ inputs.command }}
+      run: |
+        set -euo pipefail
+        [[ "$COMMAND" =~ ^[a-z0-9-]+$ ]]
+        shopt -s nullglob
+        packages=("$PACKAGES"/*.pkg)
+        if [ "${#packages[@]}" != 1 ]; then
+          echo "::error title=FreeBSD window check::expected one .pkg file in $PACKAGES, found ${#packages[@]}"
+          exit 1
+        fi
+        mkdir -p "$RUNNER_TEMP/freebsd-gui"
+        ssh freebsd 'rm -rf /var/tmp/gui-check && mkdir -p /var/tmp/gui-check/out'
+        scp -q "${packages[0]}" freebsd:/var/tmp/gui-check/app.pkg
+        scp -q "$GITHUB_ACTION_PATH/session.sh" freebsd:/var/tmp/gui-check/session.sh
+        status=0
+        ssh freebsd "sh -s '$COMMAND'" < "$GITHUB_ACTION_PATH/guest.sh" || status=$?
+        scp -rq freebsd:/var/tmp/gui-check/out/. "$RUNNER_TEMP/freebsd-gui/" || echo "::warning::could not copy the window check's files"
+        ls -l "$RUNNER_TEMP/freebsd-gui"
+        if [ "$status" = 0 ]; then
+          echo "FreeBSD window check: passed" | tee -a "$GITHUB_STEP_SUMMARY"
+        else
+          echo "FreeBSD window check: failed with status $status" >> "$GITHUB_STEP_SUMMARY"
+          echo "::error title=FreeBSD window check::failed with status $status; see this step's log"
+        fi
+        exit "$status"
