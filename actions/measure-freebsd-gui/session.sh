@@ -106,6 +106,7 @@ echo "== X server log"
 tail -n 40 "$out/xvfb.log"
 echo "== App log"
 tail -n 300 "$out/app.log"
+if grep -q 'font folder' "$out/app.log"; then result="${result:-the app log has a font folder warning}"; fi
 if [ -n "$result" ]; then
   echo "error: $result" >&2
   exit 1
