@@ -161,7 +161,7 @@ metainfo_text=""
 if [[ "${#metainfos[@]}" -gt 0 ]]; then
   metainfo="${metainfos[0]}"
   stage_real="$(realpath -- "$stage")"
-  metainfo_real="$(realpath -e -- "$metainfo" 2>/dev/null)" || metainfo_real=""
+  metainfo_real="$(realpath -- "$metainfo" 2>/dev/null)" || metainfo_real=""
   if [[ -L "$metainfo" || ! -f "$metainfo" || "$metainfo_real" != "$stage_real"/* ]]; then
     die "refusing metainfo $(basename -- "$metainfo"): not a regular file inside the archive"
   fi
@@ -222,7 +222,8 @@ extra_dependencies_input="${ARCH_EXTRA_DEPENDS:-}"
 extra_dependencies_input="${extra_dependencies_input//$'\r'/}"
 read -r -a extra_dependencies <<< "${extra_dependencies_input//$'\n'/ }"
 extra_dependencies_shell=""
-for dependency in "${extra_dependencies[@]}"; do
+# With set -u, bash before 4.4 reports a plain "${extra_dependencies[@]}" as unbound when it is empty.
+for dependency in ${extra_dependencies[@]+"${extra_dependencies[@]}"}; do
   [[ "$dependency" =~ ^[a-zA-Z0-9@_+][a-zA-Z0-9@._+-]*((<=|>=|=|<|>)[a-zA-Z0-9@._+:-]+)?$ ]] || die "invalid extra dependency: $dependency"
   extra_dependencies_shell+=" $(printf '%q' "$dependency")"
 done
@@ -264,8 +265,9 @@ package() {
   if [ -d "$stage/share" ]; then
     cp -dr --no-preserve=ownership "$stage/share" "\$pkgdir/usr/"
   fi
-$(if [[ "$is_nightly" -eq 1 ]]; then
-cat <<NIGHTLY_PKG
+EOF
+if [[ "$is_nightly" -eq 1 ]]; then
+  cat >> "$work/PKGBUILD" <<NIGHTLY_PKG
   nightly_id() {
     case "\$1" in
       *-nightly | *.nightly) printf '%s' "\$1" ;;
@@ -554,11 +556,12 @@ cat <<NIGHTLY_PKG
     mv "\$comp" "\${comp%/*}/\$new_comp"
   done
 NIGHTLY_PKG
-fi)
+fi
+cat >> "$work/PKGBUILD" <<EOF
 
   find "\$pkgdir/usr" -type d -exec chmod 0755 {} +
-  find "\$pkgdir/usr" -type f -perm /111 -exec chmod 0755 {} +
-  find "\$pkgdir/usr" -type f ! -perm /111 -exec chmod 0644 {} +
+  find "\$pkgdir/usr" -type f \( -perm -100 -o -perm -010 -o -perm -001 \) -exec chmod 0755 {} +
+  find "\$pkgdir/usr" -type f ! -perm -100 ! -perm -010 ! -perm -001 -exec chmod 0644 {} +
 
   local lic_dir="\$pkgdir/usr/share/licenses/\$pkgname" d
   # The archive's own symlinks were copied above; none may redirect the writes below.
