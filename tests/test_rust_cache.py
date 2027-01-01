@@ -9,11 +9,15 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gnu_tools  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTION = yaml.load((ROOT / 'actions/rust-cache/action.yml').read_text(), Loader=yaml.BaseLoader)
@@ -494,7 +498,8 @@ class TargetDirectoryTests(unittest.TestCase):
     STEP = step('Cache target directory')
 
     def resolve(self, target):
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = os.path.realpath(temporary)
             checkout = Path(directory, 'a', 'app', 'app')
             checkout.mkdir(parents=True)
             output = Path(directory, 'output')
@@ -832,8 +837,12 @@ class SharedCachePathsTests(unittest.TestCase):
     STEP = step('Shared cache paths')
 
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp())
+        self.root = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, self.root)
+        tools = self.root / 'tools'
+        tools.mkdir()
+        gnu_tools.add_missing(tools, 'flock', 'realpath')
+        self.path = f"{tools}{os.pathsep}{os.environ['PATH']}"
         self.repository = f'craft-tests/{self.root.name}'
         self.shared = Path('/tmp/craft-rust-cache', self.repository)
         self.addCleanup(shutil.rmtree, self.shared, True)
@@ -846,7 +855,7 @@ class SharedCachePathsTests(unittest.TestCase):
         output, exported = self.root / 'output', self.root / 'env'
         for path in (output, exported):
             path.write_text('')
-        env = {**os.environ, 'HOME': str(home), 'MODE': mode, 'RUNNER_HOME': runner_home,
+        env = {**os.environ, 'PATH': self.path, 'HOME': str(home), 'MODE': mode, 'RUNNER_HOME': runner_home,
                'WORKSPACES': workspaces, 'GITHUB_REPOSITORY': self.repository, 'GITHUB_WORKSPACE': workspace,
                'GITHUB_OUTPUT': str(output), 'GITHUB_ENV': str(exported)}
         env.pop('CARGO_HOME', None)
@@ -959,7 +968,8 @@ class SharedCachePathsTests(unittest.TestCase):
             checkout.mkdir(parents=True)
             output = self.root / f'output-{name}'
             output.write_text('')
-            env = {**os.environ, 'HOME': str(home), 'MODE': '', 'RUNNER_HOME': '', 'WORKSPACES': '. -> target',
+            env = {**os.environ, 'PATH': self.path, 'HOME': str(home), 'MODE': '', 'RUNNER_HOME': '',
+                   'WORKSPACES': '. -> target',
                    'GITHUB_REPOSITORY': self.repository, 'GITHUB_WORKSPACE': f'/home/runner/work/{name}/{name}',
                    'GITHUB_OUTPUT': str(output),
                    'GITHUB_ENV': str(self.root / 'env')}

@@ -158,10 +158,12 @@ done > "$apt_dir/sources.list.d/riscv64.list"
 
 # The image's Ubuntu sources: deb822 stanzas get Enabled: no, one-line entries are commented out.
 if [[ -f "$apt_dir/sources.list.d/ubuntu.sources" ]] && ! grep -q '^Enabled: no' "$apt_dir/sources.list.d/ubuntu.sources"; then
-  sed -i '/^Types: /a Enabled: no' "$apt_dir/sources.list.d/ubuntu.sources"
+  awk '{ print } /^Types: / { print "Enabled: no" }' "$apt_dir/sources.list.d/ubuntu.sources" > "$tmp/image"
+  cat "$tmp/image" > "$apt_dir/sources.list.d/ubuntu.sources"
 fi
 if [[ -f "$apt_dir/sources.list" ]]; then
-  sed -i -E 's/^(deb|deb-src)([[:space:]])/# install-riscv64-cross: \1\2/' "$apt_dir/sources.list"
+  sed -E 's/^(deb|deb-src)([[:space:]])/# install-riscv64-cross: \1\2/' "$apt_dir/sources.list" > "$tmp/image"
+  cat "$tmp/image" > "$apt_dir/sources.list"
 fi
 
 echo "Ubuntu sources for amd64 and riscv64 (pair $((chosen + 1))):"

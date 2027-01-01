@@ -161,7 +161,7 @@ metainfo_text=""
 if [[ "${#metainfos[@]}" -gt 0 ]]; then
   metainfo="${metainfos[0]}"
   stage_real="$(realpath -- "$stage")"
-  metainfo_real="$(realpath -e -- "$metainfo" 2>/dev/null)" || metainfo_real=""
+  metainfo_real="$(realpath -- "$metainfo" 2>/dev/null)" || metainfo_real=""
   if [[ -L "$metainfo" || ! -f "$metainfo" || "$metainfo_real" != "$stage_real"/* ]]; then
     die "refusing metainfo $(basename -- "$metainfo"): not a regular file inside the archive"
   fi
@@ -222,7 +222,8 @@ extra_dependencies_input="${ARCH_EXTRA_DEPENDS:-}"
 extra_dependencies_input="${extra_dependencies_input//$'\r'/}"
 read -r -a extra_dependencies <<< "${extra_dependencies_input//$'\n'/ }"
 extra_dependencies_shell=""
-for dependency in "${extra_dependencies[@]}"; do
+# With set -u, bash before 4.4 reports a plain "${extra_dependencies[@]}" as unbound when it is empty.
+for dependency in ${extra_dependencies[@]+"${extra_dependencies[@]}"}; do
   [[ "$dependency" =~ ^[a-zA-Z0-9@_+][a-zA-Z0-9@._+-]*((<=|>=|=|<|>)[a-zA-Z0-9@._+:-]+)?$ ]] || die "invalid extra dependency: $dependency"
   extra_dependencies_shell+=" $(printf '%q' "$dependency")"
 done
