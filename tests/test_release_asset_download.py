@@ -14,7 +14,8 @@ BASH = r'''
 curl() {
     printf '%s\n' "${@: -1}" >> calls
     local attempt status response output
-    attempt=$(wc -l < calls)
+    # The wc of macOS puts spaces before the number.
+    attempt=$(($(wc -l < calls)))
     IFS=: read -r status response < <(sed -n "${attempt}p" responses)
     [[ -n $status ]] || return 99
     while (($#)); do

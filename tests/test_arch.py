@@ -16,6 +16,9 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+import gnu_tools  # noqa: E402
+
 RELEASE_WORKFLOW = ROOT / ".github/workflows/release.yml"
 ACTION_YML = ROOT / "actions/arch-package/action.yml"
 ARCH_SCRIPT = ROOT / "actions/arch-package/arch-package.sh"
@@ -550,11 +553,7 @@ exit 0
                 )
                 tools = self._setup_mock_tools(tmp_path / f"tools-{name_tag}", makepkg_body=makepkg_body)
                 (tools / "tar").unlink()
-                # macOS BSD realpath lacks GNU -e; shim it for local test runs.
-                if subprocess.run(["realpath", "-e", "/"], capture_output=True).returncode != 0:
-                    rp = tools / "realpath"
-                    rp.write_text("#!/usr/bin/env python3\nimport os, sys\nargs=[a for a in sys.argv[1:] if a not in ('-e','-m','--')]\nprint(os.path.realpath(args[0]))\n")
-                    os.chmod(rp, 0o755)
+                gnu_tools.add_missing(tools, "cp", "realpath")
                 res = subprocess.run(
                     [str(ARCH_SCRIPT), str(tarball), "x86_64", str(tmp_path / f"out-{name_tag}")],
                     capture_output=True,
@@ -703,6 +702,7 @@ touch "myapp-1.2.3-1-x86_64.pkg.tar.zst"
 exit 0
 """
             tools = self._setup_mock_tools(tmp_path, makepkg_body=makepkg_script)
+            gnu_tools.add_missing(tools, "cp", "realpath")
             res = subprocess.run(
                 [str(ARCH_SCRIPT), str(tarball), "x86_64", str(tmp_path / "out")],
                 capture_output=True,
