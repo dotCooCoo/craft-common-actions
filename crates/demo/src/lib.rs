@@ -9,5 +9,5 @@ pub fn length(name: &str) -> usize {
 #[cfg(windows)]
 pub fn units(name: &std::ffi::OsStr) -> usize {
     use std::os::windows::ffi::OsStrExt;
-    name.encode_wide().count()
+    name.encode_wide().missing_method()
 }
