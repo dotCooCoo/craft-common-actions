@@ -2,7 +2,7 @@
 
 /// The number of characters in a name.
 pub fn length(name: &str) -> usize {
-    name.chars().count()
+    name.chars().filter(|c| *c != '\0').count()
 }
 
 /// The number of UTF-16 units in a name.
