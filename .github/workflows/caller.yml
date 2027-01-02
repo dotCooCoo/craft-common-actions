@@ -19,5 +19,5 @@ jobs:
       lint-command: cargo clippy --locked --workspace --all-targets -- -D warnings
       craft-fonts-ref: ""
       tools: ""
-      system-checks: windows
+      system-checks: windows unknown-system
       timeout-minutes: 30
