@@ -1,0 +1,23 @@
+name: Lint a pull request
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: lint-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    permissions: { contents: read, pull-requests: read, statuses: write }
+    uses: ./.github/workflows/pr-lint.yml
+    with:
+      pr: ${{ github.event.pull_request.number }}
+      lint-command: cargo clippy --locked --workspace --all-targets -- -D warnings
+      craft-fonts-ref: ""
+      tools: ""
+      system-checks: windows
+      timeout-minutes: 30
